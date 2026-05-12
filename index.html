@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI 私教 Pro V6.9 (20s缓冲版)</title>
+    <style>
+        :root { --primary: #00ff88; --bg: #0a0a0c; --accent: #ff3e3e; --glass: rgba(255, 255, 255, 0.1); }
+        body { background: var(--bg); color: #fff; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; overflow: hidden; }
+        .timer-container { position: relative; width: 320px; height: 320px; display: flex; align-items: center; justify-content: center; }
+        svg { transform: rotate(-90deg); width: 320px; height: 320px; }
+        circle { fill: none; stroke-width: 15; stroke-linecap: round; transition: stroke-dashoffset 0.4s linear; }
+        .circle-bg { stroke: rgba(255,255,255,0.05); }
+        .circle-progress { stroke: var(--primary); stroke-dasharray: 880; stroke-dashoffset: 880; filter: drop-shadow(0 0 10px var(--primary)); }
+        #timer { position: absolute; font-size: 110px; font-weight: 800; font-family: 'Arial', sans-serif; }
+        #status { font-size: 16px; color: var(--primary); letter-spacing: 5px; margin-bottom: 10px; font-weight: bold; }
+        #action-name { font-size: 42px; font-weight: 800; margin-bottom: 30px; text-align: center; }
+        #info { font-size: 15px; padding: 10px 25px; background: var(--glass); border-radius: 20px; color: #888; margin-top: 40px; }
+        .btn-group { position: fixed; bottom: 8%; display: flex; gap: 15px; width: 85%; max-width: 400px; }
+        #start-btn { padding: 22px 60px; font-size: 24px; background: var(--primary); border: none; border-radius: 50px; font-weight: bold; cursor: pointer; box-shadow: 0 10px 30px rgba(0,255,136,0.3); }
+        .ctrl-btn { flex: 1; padding: 15px; background: var(--glass); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 15px; font-size: 16px; }
+        .hidden { display: none !important; }
+        .prep-mode #status { color: var(--accent); }
+        .prep-mode .circle-progress { stroke: var(--accent); }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <button id="start-btn" onclick="initAndStart()">开启 V6.9 (增加休息)</button>
+    </div>
+
+    <div id="workout-screen" class="hidden">
+        <div id="status">READY</div>
+        <div id="action-name">-</div>
+        <div class="timer-container">
+            <svg><circle class="circle-bg" cx="160" cy="160" r="140"></circle><circle id="progress" class="circle-progress" cx="160" cy="160" r="140"></circle></svg>
+            <div id="timer">0</div>
+        </div>
+        <div id="info">组数加载中...</div>
+        <div class="btn-group">
+            <button class="ctrl-btn" onclick="togglePause()" id="pause-btn">暂停</button>
+            <button class="ctrl-btn" onclick="location.reload()">退出</button>
+        </div>
+    </div>
+
+    <script>
+        const actions = [
+            { name: "深蹲", count: 15, interval: 4000, tip: "下蹲吸气，起身呼气" },
+            { name: "俯卧 YW 伸展", count: 12, interval: 3500, tip: "夹紧后背，改善圆肩体态" },
+            { name: "标准俯卧撑", count: 10, interval: 4000, tip: "收紧核心，手掌均匀推地" },
+            { name: "平板支撑", count: 30, interval: 1000, isStatic: true, tip: "静态保持，核心收紧，不要憋气" },
+            { name: "死虫式", count: 12, interval: 3500, tip: "动作放慢，腰部贴死地面" },
+            { name: "左侧支撑抬臀", count: 12, interval: 3000, tip: "感受左侧腹外斜肌发力" },
+            { name: "右侧支撑抬臀", count: 12, interval: 3000, tip: "换一侧，保持躯干稳定" },
+            { name: "反向卷腹", count: 15, interval: 3000, tip: "控制腿部落下，锻炼下腹部" },
+            { name: "标准臀桥", count: 15, interval: 4000, tip: "顶峰收缩，舌尖用力顶住上牙膛" }
+        ];
+
+        let state = { round: 1, actionIdx: 0, isPaused: false };
+        const synth = window.speechSynthesis;
+        const circ = 2 * Math.PI * 140;
+
+        function speak(text, rate = 1.1) {
+            if (state.isPaused) return;
+            synth.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'zh-CN';
+            msg.rate = rate;
+            synth.speak(msg);
+        }
+
+        async function initAndStart() {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('workout-screen').classList.remove('hidden');
+            speak("欢迎回来。小节休息已延长至20秒，请尽情调整呼吸。我们开始。");
+            setTimeout(loop, 6000);
+        }
+
+        function togglePause() {
+            state.isPaused = !state.isPaused;
+            document.getElementById('pause-btn').innerText = state.isPaused ? "继续" : "暂停";
+            if (state.isPaused) synth.cancel();
+        }
+
+        function updateUI(val, max, title, status, isPrep = false) {
+            document.getElementById('timer').innerText = val;
+            document.getElementById('action-name').innerText = title;
+            document.getElementById('status').innerText = status;
+            document.getElementById('info').innerText = `第 ${state.round} 组 / 共 3 组`;
+            const offset = circ - (val / max) * circ;
+            document.getElementById('progress').style.strokeDashoffset = offset;
+            document.body.className = isPrep ? "prep-mode" : "";
+        }
+
+        function loop() {
+            if (state.round > 3) {
+                updateUI(0, 1, "全场完成", "DONE");
+                speak("训练圆满完成。你今天非常有耐心地完成了所有挑战。做得好。");
+                return;
+            }
+            const action = actions[state.actionIdx];
+            let prep = 5;
+            const pInt = setInterval(() => {
+                if (state.isPaused) return;
+                updateUI(prep, 5, action.name, "准备", true);
+                if (prep <= 3 && prep > 0) speak(prep.toString(), 1.2);
+                if (prep <= 0) { clearInterval(pInt); run(action); }
+                prep--;
+            }, 1000);
+        }
+
+        function run(action) {
+            let count = 1;
+            speak(`现在开始，${action.name}`); 
+            
+            const aInt = setInterval(() => {
+                if (state.isPaused) return;
+                updateUI(count, action.count, action.name, action.isStatic ? "保持住" : "训练中");
+                
+                if (action.isStatic) {
+                    if (count === 1) setTimeout(() => speak(action.tip), 1000);
+                    if (count === 10) speak("还有二十秒");
+                    if (count === 20) speak("最后十秒，稳住");
+                    if (count >= action.count - 3 && count < action.count) {
+                        speak((action.count - count).toString(), 1.2); 
+                    }
+                } else {
+                    if (count === 1) {
+                        setTimeout(() => speak(action.tip), 1500);
+                    } else if (count % 4 === 0) {
+                        speak("保持呼吸感");
+                    } else {
+                        speak(count.toString(), 1.1);
+                    }
+                }
+
+                if (count >= action.count) { 
+                    clearInterval(aInt); 
+                    setTimeout(next, 1000); 
+                }
+                count++;
+            }, action.interval);
+        }
+
+        function next() {
+            state.actionIdx++;
+            if (state.actionIdx < actions.length) {
+                // 修改此处：将动作间缓冲改为 20 秒
+                rest(20, "调整呼吸", "休息二十秒。下一个动作是：" + actions[state.actionIdx].name);
+            } else {
+                state.actionIdx = 0; state.round++;
+                if (state.round <= 3) rest(45, "REST", "这一轮完成。请喝水补充水分。");
+                else loop();
+            }
+        }
+
+        function rest(duration, status, nextText) {
+            let rem = duration;
+            speak(nextText); 
+            const rInt = setInterval(() => {
+                if (state.isPaused) return;
+                updateUI(rem, duration, "休息", status);
+                if (rem <= 0) { clearInterval(rInt); loop(); }
+                rem--;
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
